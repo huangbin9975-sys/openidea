@@ -188,11 +188,7 @@ export const commands = {
 	agentMemorySetAuto: (scope: McpScope, provider: string, mode: AutoMemoryMode) => typedError<AgentMemoryCatalog_Serialize, IdeError>(__TAURI_INVOKE("agent_memory_set_auto", { scope, provider, mode })),
 	/**  Shared model service profiles. Saved API keys never leave the project host. */
 	agentModelServices: () => typedError<AiCatalog, IdeError>(__TAURI_INVOKE("agent_model_services")),
-	/**
-	 *  Exports OpenTelemetry GenAI (`gen_ai.*`) OTLP/JSON traces for one task (or recent workspace tasks,
-	 *  capped at [`ide_agent::MAX_OTEL_EXPORT_BYTES`]), optionally pushing the payload to the user-scoped
-	 *  `agents.observability.otlpEndpoint`. Requires a trusted project and ignores project-level OTLP settings.
-	 */
+	/**  仅返回本地 OTLP/JSON，拒绝旧客户端的远程推送请求。 */
 	agentObservabilityExportOtel: (task: string | null, pushOtlp: boolean) => typedError<OtelExportResult_Serialize, IdeError>(__TAURI_INVOKE("agent_observability_export_otel", { task, pushOtlp })),
 	/**  Reads or updates the project's pins, groups and manual task order. */
 	agentOrganize: (root: IpcPath, revision: number, organization: {
@@ -249,6 +245,8 @@ export const commands = {
 	 *  progress through `on_event`. Cancel with `cancel_request(request)`.
 	 */
 	agentRegistryInstall: (id: string, request: RequestId, onEvent: Channel<InstallEvent>) => typedError<null, IdeError>(__TAURI_INVOKE("agent_registry_install", { id, request, onEvent })),
+	/**  仅查询本进程正在安装的 Agent，不读取或刷新远程注册表。 */
+	agentRegistryInstalling: () => typedError<string[], IdeError>(__TAURI_INVOKE("agent_registry_installing")),
 	/**
 	 *  Agents of the ACP Registry this machine can run, with what is installed; the list
 	 *  saved earlier when the registry is unreachable. Cancel with `cancel_request(request)`.
@@ -3154,8 +3152,7 @@ export const commands = {
 	/**  Settings › Toolchains: toolchains for the MinGW / MSYS2 and Visual Studio installs found (Windows). */
 	toolchainsDetect: () => typedError<Toolchain[], IdeError>(__TAURI_INVOKE("toolchains_detect")),
 	/**
-	 *  Downloads the newer version of the tool `name`, without installing it: it is installed the
-	 *  next time the IDE starts ([`tools_install_downloaded_updates`]), or by the next install.
+	 *  仅下载更新，用户手动安装时复用。
 	 *  `None` when up to date or installed without a release archive. Cancel with `cancel_request(request)`.
 	 */
 	toolsDownloadUpdate: (name: string, request: RequestId, onEvent: Channel<InstallEvent>) => typedError<{
@@ -3170,11 +3167,7 @@ export const commands = {
 	 *  `on_event`. Cancel with `cancel_request(request)`.
 	 */
 	toolsInstall: (name: string, request: RequestId, onEvent: Channel<InstallEvent>) => typedError<ToolInfo, IdeError>(__TAURI_INVOKE("tools_install", { name, request, onEvent })),
-	/**
-	 *  Installs the updates downloaded ahead, once per start of the IDE (the first window to ask;
-	 *  later calls install nothing). Returns the updates installed; one that fails is reported
-	 *  through `on_event` and left out. Cancel with `cancel_request(request)`.
-	 */
+	/**  兼容旧客户端的启动请求，禁止自动安装已下载的包。 */
 	toolsInstallDownloadedUpdates: (request: RequestId, onEvent: Channel<InstallEvent>) => typedError<ToolUpdate[], IdeError>(__TAURI_INVOKE("tools_install_downloaded_updates", { request, onEvent })),
 	/**  Status of every known language server / debug adapter and the languages using it. */
 	toolsList: () => typedError<ToolInfo[], IdeError>(__TAURI_INVOKE("tools_list")),
@@ -4916,53 +4909,28 @@ export type AgentModelPricing = {
 	tiers?: { [key in string]: AgentTokenPricing },
 };
 
-/**
- *  Settings › Agents › Observability: local ledger indexing, dead-weight reporting thresholds,
- *  and opt-in OpenTelemetry (OTLP/HTTP JSON) trace export.
- *  Always read from user/global settings (`~/.config/openidea/settings.toml`); project-scoped
- *  `.openidea/settings.toml` overrides are ignored so repositories cannot redirect trace export.
- */
+/**  仅使用全局设置中的本地统计配置。 */
 export type AgentObservabilitySettings = AgentObservabilitySettings_Serialize | AgentObservabilitySettings_Deserialize;
 
-/**
- *  Settings › Agents › Observability: local ledger indexing, dead-weight reporting thresholds,
- *  and opt-in OpenTelemetry (OTLP/HTTP JSON) trace export.
- *  Always read from user/global settings (`~/.config/openidea/settings.toml`); project-scoped
- *  `.openidea/settings.toml` overrides are ignored so repositories cannot redirect trace export.
- */
+/**  仅使用全局设置中的本地统计配置。 */
 export type AgentObservabilitySettings_Deserialize = {
 	/**  Persist compact local per-task summaries for cross-task workspace analytics. */
 	enabled?: boolean,
 	/**  Minimum attached sessions with 0 invocations before an asset appears in the Dead-Weight Report. */
 	deadWeightMinSessions?: number,
-	/**  Opt-in OTLP/HTTP JSON traces endpoint (e.g. `http://127.0.0.1:4318/v1/traces`); empty = local only. */
+	/**  仅用于兼容旧版配置，导出不再访问网络。 */
 	otlpEndpoint?: string,
-	/**
-	 *  Optional non-secret HTTP headers sent with OTLP trace export requests. Secret-bearing header
-	 *  names (`Authorization`, `Cookie`, `*token*`, `*secret*`, `*api-key*`, etc.) are stripped on
-	 *  load and refused if passed to `push_otlp_traces`.
-	 */
 	otlpHeaders?: { [key in string]: string },
 };
 
-/**
- *  Settings › Agents › Observability: local ledger indexing, dead-weight reporting thresholds,
- *  and opt-in OpenTelemetry (OTLP/HTTP JSON) trace export.
- *  Always read from user/global settings (`~/.config/openidea/settings.toml`); project-scoped
- *  `.openidea/settings.toml` overrides are ignored so repositories cannot redirect trace export.
- */
+/**  仅使用全局设置中的本地统计配置。 */
 export type AgentObservabilitySettings_Serialize = {
 	/**  Persist compact local per-task summaries for cross-task workspace analytics. */
 	enabled: boolean,
 	/**  Minimum attached sessions with 0 invocations before an asset appears in the Dead-Weight Report. */
 	deadWeightMinSessions: number,
-	/**  Opt-in OTLP/HTTP JSON traces endpoint (e.g. `http://127.0.0.1:4318/v1/traces`); empty = local only. */
+	/**  仅用于兼容旧版配置，导出不再访问网络。 */
 	otlpEndpoint: string,
-	/**
-	 *  Optional non-secret HTTP headers sent with OTLP trace export requests. Secret-bearing header
-	 *  names (`Authorization`, `Cookie`, `*token*`, `*secret*`, `*api-key*`, etc.) are stripped on
-	 *  load and refused if passed to `push_otlp_traces`.
-	 */
 	otlpHeaders: { [key in string]: string },
 };
 
@@ -5706,7 +5674,7 @@ export type AgentSettings_Deserialize = {
 	automations?: AgentAutomationSettings_Deserialize,
 	/**  Where swarm members may run and with which agents (`[agents.swarm]`). */
 	swarm?: AgentSwarmSettings_Deserialize,
-	/**  Agent execution observability, dead-weight thresholds, and opt-in OTLP export (`[agents.observability]`). */
+	/**  本地统计与闲置资源阈值。 */
 	observability?: AgentObservabilitySettings_Deserialize,
 };
 
@@ -5809,7 +5777,7 @@ export type AgentSettings_Serialize = {
 	automations: AgentAutomationSettings_Serialize,
 	/**  Where swarm members may run and with which agents (`[agents.swarm]`). */
 	swarm: AgentSwarmSettings_Serialize,
-	/**  Agent execution observability, dead-weight thresholds, and opt-in OTLP export (`[agents.observability]`). */
+	/**  本地统计与闲置资源阈值。 */
 	observability: AgentObservabilitySettings_Serialize,
 };
 
@@ -21810,12 +21778,8 @@ export type ToolDownloadSettings = {
 	configuredRegistriesOnly?: boolean,
 	/**  The managed Vue Language Server release. Empty selects it from the project's Vue dependency. */
 	vueLanguageServerVersion?: string,
-	/**
-	 *  System Settings › Updates: look for newer versions of the language servers and debuggers
-	 *  the IDE installed, once a day.
-	 */
+	/**  兼容旧配置，隐私版忽略自动检查和下载开关。 */
 	autoCheckUpdates?: boolean,
-	/**  Download release archives for installation at the next startup. npm updates stay manual. */
 	autoDownloadUpdates?: boolean,
 };
 

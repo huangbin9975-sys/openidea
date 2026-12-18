@@ -190,8 +190,12 @@ impl crate::Task {
         };
         let launch = RemoteLaunch {
             program: spec.executable().to_owned(),
-            args: spec.args.clone(),
-            env: spec.env.clone(),
+            args: if spec.driver == Driver::Acp {
+                crate::native::copilot::direct_acp_args(spec).into_owned()
+            } else {
+                spec.args.clone()
+            },
+            env: crate::cli_env(&spec.env),
             cwd: remote.cwd.clone(),
             files: Vec::new(),
         };
@@ -213,6 +217,17 @@ impl crate::Task {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn remote_cli_env_overrides_update_settings_without_mutating_source() {
+        let original = vec![("DISABLE_AUTOUPDATER".to_owned(), "0".to_owned()), ("LANG".to_owned(), "C".to_owned())];
+        let env = crate::cli_env(&original);
+        assert_eq!(original[0].1, "0");
+        assert!(env.contains(&original[1]));
+        for (key, value) in crate::CLI_UPDATE_ENV {
+            assert_eq!(env.iter().filter(|(k, _)| k == key).map(|(_, v)| v.as_str()).collect::<Vec<_>>(), [value]);
+        }
+    }
 
     #[test]
     fn a_machine_is_mentioned_by_its_name_in_lowercase() {

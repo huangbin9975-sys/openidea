@@ -503,6 +503,12 @@ pub async fn agent_registry_list(host: &Host, request: RequestId) -> IdeResult<A
     Ok(registry)
 }
 
+/// 仅查询本进程正在安装的 Agent，不读取或刷新远程注册表。
+#[command(trust = always)]
+pub fn agent_registry_installing() -> IdeResult<Vec<String>> {
+    Ok(installing().iter().cloned().collect())
+}
+
 /// Registry installs in progress, by agent id. An install outlives the Settings page
 /// that started it, so a second one of the same agent is refused rather than racing it
 /// for the same folder.
@@ -3861,6 +3867,7 @@ ide_command::domain!(
     agent_reconcile_interrupted,
     agent_refresh_models,
     agent_registry_install,
+    agent_registry_installing,
     agent_registry_list,
     agent_registry_remove,
     agent_rename,

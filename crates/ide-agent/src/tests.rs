@@ -8674,7 +8674,7 @@ async fn copilot_falls_back_to_acp_when_headless_probe_session_or_prompt_fails()
         let launches = seen1.lock().clone();
         assert_eq!(launches.len(), 2, "{launches:?}");
         assert_eq!(launches[0].0, provider::Driver::Copilot);
-        assert_eq!(launches[1], (provider::Driver::Acp, vec!["--acp".to_owned()]));
+        assert_eq!(launches[1], (provider::Driver::Acp, vec!["--acp".to_owned(), "--no-auto-update".to_owned()]));
     }
     mgr1.shutdown();
 
@@ -8705,7 +8705,7 @@ async fn copilot_falls_back_to_acp_when_headless_probe_session_or_prompt_fails()
         let launches = seen2.lock().clone();
         assert_eq!(launches.len(), 2, "{launches:?}");
         assert_eq!(launches[0].0, provider::Driver::Copilot);
-        assert_eq!(launches[1], (provider::Driver::Acp, vec!["--acp".to_owned()]));
+        assert_eq!(launches[1], (provider::Driver::Acp, vec!["--acp".to_owned(), "--no-auto-update".to_owned()]));
     }
     mgr2.shutdown();
 
@@ -8736,7 +8736,7 @@ async fn copilot_falls_back_to_acp_when_headless_probe_session_or_prompt_fails()
         let launches = seen3.lock().clone();
         assert_eq!(launches.len(), 2, "{launches:?}");
         assert_eq!(launches[0].0, provider::Driver::Copilot);
-        assert_eq!(launches[1], (provider::Driver::Acp, vec!["--acp".to_owned()]));
+        assert_eq!(launches[1], (provider::Driver::Acp, vec!["--acp".to_owned(), "--no-auto-update".to_owned()]));
     }
     mgr3.shutdown();
 }

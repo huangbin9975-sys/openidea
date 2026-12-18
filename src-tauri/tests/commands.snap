@@ -83,6 +83,7 @@ agent_reconcile_interrupted                  trusted            project_host bin
 agent_refresh_models                         trusted            project_host bindings async
 agent_refresh_usage_limits                   trusted            project_host bindings async
 agent_registry_install                       always             project_host bindings async
+agent_registry_installing                    always             project_host bindings sync
 agent_registry_list                          always             project_host bindings async
 agent_registry_remove                        always             project_host bindings async
 agent_rename                                 trusted            project_host bindings sync

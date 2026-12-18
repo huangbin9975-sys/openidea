@@ -3,7 +3,7 @@ use super::translate::{
     self, EventTranslator, UsageSnapshot, context_usage_from_attribution, context_usage_from_context_info,
     context_usage_from_snapshot,
 };
-use super::{acp_args, acp_fallback_spec, attach, headless_args};
+use super::{acp_args, acp_fallback_spec, attach, direct_acp_args, headless_args};
 use crate::config;
 use crate::model::{AgentContextCategory, AgentContextUsage};
 use crate::provider::Driver;
@@ -433,13 +433,19 @@ fn headless_and_acp_args_roundtrip_while_preserving_user_flags() {
             "--context".into(),
             "long_context".into()
         ]),
-        vec!["--acp", "--context", "long_context"]
+        vec!["--acp", "--no-auto-update", "--context", "long_context"]
     );
     let spec = crate::provider::builtin_spec("copilot").unwrap();
     assert_eq!(spec.driver, Driver::Copilot);
     let fallback = acp_fallback_spec(&spec);
     assert_eq!(fallback.driver, Driver::Acp);
-    assert_eq!(fallback.args, vec!["--acp"]);
+    assert_eq!(fallback.args, vec!["--acp", "--no-auto-update"]);
+    assert_eq!(direct_acp_args(&fallback).as_ref(), fallback.args);
+    let mut direct = fallback.clone();
+    direct.args = vec!["--acp".into()];
+    assert_eq!(direct_acp_args(&direct).as_ref(), fallback.args);
+    direct.id = "other".into();
+    assert_eq!(direct_acp_args(&direct).as_ref(), direct.args);
 }
 
 struct FakeCopilotServer {

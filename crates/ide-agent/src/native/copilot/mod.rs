@@ -263,6 +263,7 @@ pub(crate) fn headless_args(raw: &[String]) -> Vec<String> {
 pub(crate) fn acp_args(raw: &[String]) -> Vec<String> {
     let mut out = Vec::with_capacity(raw.len() + 1);
     out.push("--acp".into());
+    out.push("--no-auto-update".into());
     for arg in raw {
         if matches!(arg.as_str(), "--acp" | "--headless" | "--server" | "--no-auto-update" | "--stdio") {
             continue;
@@ -270,6 +271,18 @@ pub(crate) fn acp_args(raw: &[String]) -> Vec<String> {
         out.push(arg.clone());
     }
     out
+}
+
+/// 仅向明确以 ACP 模式启动的 Copilot 传递专用选项，保留包装器和用户参数的次序。
+pub(crate) fn direct_acp_args(spec: &ProviderSpec) -> std::borrow::Cow<'_, [String]> {
+    let mut args = std::borrow::Cow::Borrowed(spec.args.as_slice());
+    if crate::provider::is_copilot_provider(spec.base_id())
+        && spec.args.iter().any(|arg| arg == "--acp")
+        && !spec.args.iter().any(|arg| arg == "--no-auto-update")
+    {
+        args.to_mut().push("--no-auto-update".into());
+    }
+    args
 }
 
 /// Converts a `Driver::Copilot` provider spec into its `Driver::Acp` (`--acp`) fallback.

@@ -91,6 +91,7 @@ class FakeBackend implements RegistryBackend {
   fail: (e: unknown) => void = () => {};
   emit: (e: InstallEvent) => void = () => {};
   list = vi.fn(async () => this.registry);
+  installing = vi.fn(async () => this.registry.agents.filter((a) => a.installing).map((a) => a.id));
   install(id: string, request: RequestId, onEvent: (e: InstallEvent) => void) {
     this.installs.push(id);
     this.installRequests.push(request);
@@ -333,7 +334,7 @@ describe("the ACP Registry in the agent list", () => {
     expect(backend.cancelled.filter((r) => r === cancelled)).toHaveLength(1);
   });
 
-  it("手动刷新后获取后台安装结果", async () => {
+  it("仅查询本地安装状态，后台安装结束后恢复操作", async () => {
     const backend = new FakeBackend();
     const onChanged = vi.fn();
     backend.registry = { agents: [{ ...AMP, installing: true }, CLINE], warning: null };
@@ -347,11 +348,12 @@ describe("the ACP Registry in the agent list", () => {
     expect(within(row("Cline")).getByRole("button", { name: "Update" })).toBeDisabled();
 
     backend.registry = { agents: [{ ...AMP, installed: AMP.version }, CLINE], warning: null };
-    fireEvent.click(screen.getByRole("button", { name: "Refresh ACP Registry" }));
     await waitFor(() => expect(within(row("Amp")).getByRole("button", { name: "Remove" })).toBeInTheDocument(), {
       timeout: 4000,
     });
     expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(backend.installing).toHaveBeenCalledTimes(1);
+    expect(backend.list).toHaveBeenCalledTimes(1);
     expect(within(row("Cline")).getByRole("button", { name: "Update" })).toBeEnabled();
   });
 

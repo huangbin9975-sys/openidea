@@ -308,6 +308,13 @@ const CLI_UPDATE_ENV: [(&str, &str); 4] = [
     ("NPM_CONFIG_UPDATE_NOTIFIER", "false"),
 ];
 
+fn cli_env(env: &[(String, String)]) -> Vec<(String, String)> {
+    let mut result = env.to_vec();
+    result.retain(|(key, _)| !CLI_UPDATE_ENV.iter().any(|(name, _)| key.eq_ignore_ascii_case(name)));
+    result.extend(CLI_UPDATE_ENV.map(|(key, value)| (key.to_owned(), value.to_owned())));
+    result
+}
+
 /// Starts the ACP server of a provider in a directory, speaking to `client`.
 type Connector = Arc<
     dyn Fn(&provider::ProviderSpec, &Path, Arc<dyn Handler>, Box<dyn Fn(String) + Send + Sync>) -> std::io::Result<Peer>
@@ -1502,9 +1509,16 @@ impl AgentManager {
         let copilot_catalogs = paths.catalogs.copilot_catalogs().clone();
         let connector: Connector = Arc::new(move |spec, cwd, client, on_stderr| match spec.driver {
             provider::Driver::Acp => {
-                let mut env = spec.env.clone();
-                env.extend(CLI_UPDATE_ENV.map(|(k, v)| (k.to_owned(), v.to_owned())));
-                Peer::spawn_framed(spec.executable(), &spec.args, cwd, &env, client, on_stderr, Framing::Lines)
+                let args = native::copilot::direct_acp_args(spec);
+                Peer::spawn_framed(
+                    spec.executable(),
+                    &args,
+                    cwd,
+                    &cli_env(&spec.env),
+                    client,
+                    on_stderr,
+                    Framing::Lines,
+                )
             }
             provider::Driver::Codex => native::codex::connect(spec, cwd, client, on_stderr),
             provider::Driver::Claude => native::claude::connect(spec, cwd, client, on_stderr),

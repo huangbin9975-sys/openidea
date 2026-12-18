@@ -178,7 +178,7 @@ impl Cli for Remote {
         let io = (self.0)(crate::machines::RemoteLaunch {
             program: l.program.clone(),
             args,
-            env: l.env.clone(),
+            env: crate::cli_env(&l.env),
             cwd: l.cwd.to_string_lossy().into_owned(),
             files,
         });

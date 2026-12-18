@@ -273,6 +273,47 @@ export function AgentList({
   };
 
   const background = registry?.agents.some((a) => a.installing) ?? false;
+  // 只在已知安装进行中时查询宿主进程，注册表仍由用户手动刷新。
+  useEffect(() => {
+    if (!background || registryLoading) return;
+    let live = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try {
+        const active = await registryBackend.installing();
+        if (!live) return;
+        if (registry?.agents.some((a) => a.installing && active.includes(a.id))) {
+          timer = setTimeout(poll, 1500);
+          return;
+        }
+        const list = await backend.providers();
+        if (!live) return;
+        if (backend === tauriCommands) cachedProviders = list;
+        setProviders(list);
+        setRegistry(
+          (current) =>
+            current && {
+              ...current,
+              agents: current.agents.map((agent) => {
+                if (!agent.installing) return agent;
+                const source = list.find((p) => p.id === agent.id)?.source;
+                if (source?.kind !== "registry") return { ...agent, installing: false };
+                return { ...agent, installing: false, installed: source.version, update: source.update != null };
+              }),
+            },
+        );
+        onChanged?.();
+      } catch (e) {
+        if (live) setRegistryError(errorText(e));
+      }
+    };
+    timer = setTimeout(poll, 1500);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [background, registryLoading, registry, backend, registryBackend, onChanged]);
+
   const refreshRegistry = async () => {
     const request = nextRequestId();
     registryRequest.current = request;

@@ -27,6 +27,7 @@ import { call, commands } from "@/platform/ipc";
 
 export interface RegistryBackend {
   list(request: RequestId): Promise<AgentRegistry>;
+  installing(): Promise<string[]>;
   install(id: string, request: RequestId, onEvent: (e: InstallEvent) => void): Promise<void>;
   remove(id: string): Promise<void>;
   cancel(request: RequestId): void;
@@ -60,6 +61,7 @@ export interface CommandsBackend {
 
 export const tauriRegistry: RegistryBackend = {
   list: (request) => call(commands.agentRegistryList(request)),
+  installing: () => call(commands.agentRegistryInstalling()),
   install: async (id, request, onEvent) => {
     const channel = new Channel<InstallEvent>();
     channel.onmessage = onEvent;
