@@ -78,7 +78,6 @@ export function registerBuiltinPages(opts: { updates?: boolean } = {}): () => vo
   // Code Style › <Language> pages come from the backend's language list, which plugins change.
   let live = true;
   let disposeUpdates = () => {};
-  // Builds without an update endpoint keep the page for the language servers' updates.
   const registerUpdates = (ide: boolean) => {
     if (!live) return;
     const spec = updatesPage(ide);

@@ -91,45 +91,16 @@ export function WorkspaceObservabilityEditor({
 
   useEffect(() => load(), [load]);
 
-  const handleExport = async (pushOtlp: boolean) => {
+  const handleExport = async () => {
     setExporting(true);
     try {
-      const res = await backend.exportOtel(null, pushOtlp);
+      const res = await backend.exportOtel(null);
       await copyText(res.json);
-      const rejectedSpans = res.otlpRejectedSpans ?? 0;
-      if (pushOtlp && res.pushedToOtlp && rejectedSpans > 0) {
-        notifications().notify({
-          level: "warning",
-          title: tx("Copied OTel JSON; collector rejected some spans"),
-          body:
-            res.otlpError ??
-            formatMessage(tx("{count} spans rejected (HTTP {status})"), {
-              count: rejectedSpans,
-              status: res.otlpStatus ?? 200,
-            }),
-        });
-      } else if (pushOtlp && res.otlpError) {
-        notifications().notify({
-          level: "warning",
-          title: tx("Copied OTel JSON, but OTLP push failed"),
-          body: res.otlpError,
-        });
-      } else if (pushOtlp && res.pushedToOtlp) {
-        notifications().notify({
-          level: "info",
-          title: tx("Pushed OTel traces to OTLP endpoint"),
-          body: formatMessage(tx("{count} spans exported (HTTP {status})"), {
-            count: res.spanCount,
-            status: res.otlpStatus ?? 200,
-          }),
-        });
-      } else {
-        notifications().notify({
-          level: "info",
-          title: tx("Copied OTel trace JSON"),
-          body: formatMessage(tx("{count} spans copied in OpenTelemetry gen_ai.* format"), { count: res.spanCount }),
-        });
-      }
+      notifications().notify({
+        level: "info",
+        title: tx("Copied OTel trace JSON"),
+        body: formatMessage(tx("{count} spans copied in OpenTelemetry gen_ai.* format"), { count: res.spanCount }),
+      });
     } catch (e) {
       notifications().notify({
         level: "error",
@@ -201,22 +172,17 @@ export function WorkspaceObservabilityEditor({
           ]}
         />
         <div className={styles.headActions}>
-          {report?.otlpConfigured && (
-            <Button variant="ghost" size="small" disabled={exporting} onClick={() => void handleExport(true)}>
-              <T>Push OTLP</T>
-            </Button>
-          )}
           <IconButton
             size="small"
             icon="export"
             title="Export OTel JSON"
             disabled={exporting}
-            onClick={() => void handleExport(false)}
+            onClick={() => void handleExport()}
           />
           <IconButton
             size="small"
             icon="settings"
-            title="OTLP Settings…"
+            title="Observability…"
             action="file.settings"
             actionArg={OBSERVABILITY_PAGE}
           />
@@ -306,9 +272,6 @@ export function WorkspaceObservabilityEditor({
               </span>
               <span className={styles.kpiVal}>
                 <T>Local JSON ready</T>
-              </span>
-              <span className={styles.kpiSub}>
-                {report.otlpConfigured ? tx("OTLP push: Manual") : tx("OTLP push: Off (opt-in)")}
               </span>
             </div>
           </div>

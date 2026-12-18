@@ -337,7 +337,8 @@ fn detect_cli_version(
     cmd.arg("--version")
         .envs(ide_core::process::shell_env())
         .env("PATH", ide_core::tool_path::search_path())
-        .envs(program_env.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+        .envs(program_env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+        .envs(crate::CLI_UPDATE_ENV);
     match ide_tools::run_streamed(cmd, cancel, &|_| {}) {
         Ok(output) => Ok(parse_cli_version(&output)),
         Err(e) if e.kind == ErrorKind::Cancelled => Err(e),

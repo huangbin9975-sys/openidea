@@ -56,7 +56,6 @@ import {
   matchesQuery,
   sortAgents,
   tauriCommands,
-  tauriRegistry,
   type CommandsBackend,
   type RegistryBackend,
 } from "./registry";
@@ -90,12 +89,8 @@ function copyEnvHint(base: string): string {
 const providerName = (providers: readonly AgentProvider[], id: string | null | undefined) =>
   id ? (providers.find((p) => p.id === id)?.name ?? id) : null;
 
-/** How often the page checks on installs it did not start. */
-const BACKGROUND_POLL_MS = 1500;
-
 /** Last-known snapshots for the real Tauri backends so reopening Coding Agents renders immediately. */
 let cachedProviders: AgentProvider[] | null = null;
-let cachedRegistry: AgentRegistry | null = null;
 
 /** An agent of the list: one this machine knows (`provider`), one of the registry, or both. */
 interface Agent {
@@ -210,9 +205,9 @@ export function AgentList({
     return live.length > 0 ? live : null;
   });
   const [error, setError] = useState<string | null>(null);
-  const [registry, setRegistry] = useState<AgentRegistry | null>(() =>
-    registryBackend === tauriRegistry ? cachedRegistry : null,
-  );
+  const [registry, setRegistry] = useState<AgentRegistry | null>(null);
+  const [registryLoading, setRegistryLoading] = useState(false);
+  const registryRequest = useRef<RequestId | null>(null);
   const [registryError, setRegistryError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
@@ -241,22 +236,13 @@ export function AgentList({
       live = false;
     };
   }, [backend]);
-  useEffect(() => {
-    const request = nextRequestId();
-    let live = true;
-    registryBackend
-      .list(request)
-      .then((r) => {
-        if (!live) return;
-        if (registryBackend === tauriRegistry) cachedRegistry = r;
-        setRegistry(r);
-      })
-      .catch((e: unknown) => live && !isCancelled(e) && setRegistryError(errorText(e)));
-    return () => {
-      live = false;
-      registryBackend.cancel(request);
-    };
-  }, [registryBackend]);
+  useEffect(
+    () => () => {
+      if (registryRequest.current !== null) registryBackend.cancel(registryRequest.current);
+      registryRequest.current = null;
+    },
+    [registryBackend],
+  );
   const refresh = useCallback(async () => {
     const list = await backend.providers();
     if (backend === tauriCommands) cachedProviders = list;
@@ -286,33 +272,26 @@ export function AgentList({
     changed();
   };
 
-  // Installs started before the page opened: follow them until they end.
   const background = registry?.agents.some((a) => a.installing) ?? false;
-  useEffect(() => {
-    if (!background) return;
-    let live = true;
-    let request: RequestId | null = null;
-    const timer = setInterval(() => {
-      if (request != null) return;
-      const r = (request = nextRequestId());
-      registryBackend
-        .list(r)
-        .then((next) => {
-          if (!live) return;
-          setRegistry(next);
-          if (!next.agents.some((a) => a.installing)) changed();
-        })
-        .catch(() => {})
-        .finally(() => {
-          if (request === r) request = null;
-        });
-    }, BACKGROUND_POLL_MS);
-    return () => {
-      live = false;
-      clearInterval(timer);
-      if (request != null) registryBackend.cancel(request);
-    };
-  }, [registryBackend, background, changed]);
+  const refreshRegistry = async () => {
+    const request = nextRequestId();
+    registryRequest.current = request;
+    setRegistryLoading(true);
+    setRegistryError(null);
+    try {
+      const next = await registryBackend.list(request);
+      if (registryRequest.current !== request) return;
+      setRegistry(next);
+      if (background && !next.agents.some((a) => a.installing)) changed();
+    } catch (e) {
+      if (registryRequest.current === request && !isCancelled(e)) setRegistryError(errorText(e));
+    } finally {
+      if (registryRequest.current === request) {
+        registryRequest.current = null;
+        setRegistryLoading(false);
+      }
+    }
+  };
 
   const rows = useMemo(
     () => (providers ? agentRows(providers, registry?.agents ?? [], query) : []),
@@ -531,7 +510,15 @@ export function AgentList({
           {notice}
         </p>
       )}
-      {(!registry || registry.warning) && (
+      <Button
+        size="small"
+        icon="refresh"
+        disabled={registryLoading || !!job || !!removing}
+        onClick={() => void refreshRegistry()}
+      >
+        <T>Refresh ACP Registry</T>
+      </Button>
+      {(registryLoading || registryError || registry?.warning) && (
         <div className={styles.registryState}>
           {registryError ? (
             <span className={styles.error} role="alert">

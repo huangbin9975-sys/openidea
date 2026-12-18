@@ -649,11 +649,9 @@ pub(crate) fn update_endpoint_env() -> Option<String> {
     std::env::var("OPENIDEA_UPDATE_ENDPOINT").ok().filter(|s| !s.trim().is_empty())
 }
 
-/// Whether an update endpoint is configured: `plugins.updater.endpoints` in
-/// tauri.conf.json, or the `OPENIDEA_UPDATE_ENDPOINT` environment variable. Empty by
-/// default, and "Check for Updates…" is hidden then.
-pub fn updates_configured<R: tauri::Runtime>(app: &AppHandle<R>) -> bool {
-    !config_endpoints(app).is_empty() || update_endpoint_env().is_some()
+/// 隐私版禁止原地升级，避免官方安装包覆盖本地版本。
+pub fn updates_configured<R: tauri::Runtime>(_app: &AppHandle<R>) -> bool {
+    false
 }
 
 const CNB_ENDPOINT: &str = "https://cnb.cool/l0ng-ai/openidea/-/releases/latest/download/latest.json";
@@ -706,6 +704,9 @@ fn source_endpoints(official: Vec<String>, channel: UpdateChannel, source: Updat
 /// the configured channel and `source`.
 fn update_endpoints(app: &AppHandle, source: UpdateSource) -> Vec<String> {
     use tauri::Manager;
+    if !updates_configured(app) {
+        return Vec::new();
+    }
     match update_endpoint_env() {
         Some(url) => vec![url],
         None => source_endpoints(

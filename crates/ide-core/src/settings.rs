@@ -205,7 +205,7 @@ pub struct AgentSettings {
     #[serde(deserialize_with = "or_default")]
     #[specta(type = AgentSwarmSettings)]
     pub swarm: AgentSwarmSettings,
-    /// Agent execution observability, dead-weight thresholds, and opt-in OTLP export (`[agents.observability]`).
+    /// 本地统计与闲置资源阈值。
     #[serde(deserialize_with = "or_default")]
     #[specta(type = AgentObservabilitySettings)]
     pub observability: AgentObservabilitySettings,
@@ -290,10 +290,7 @@ fn non_secret_otlp_headers<'de, D: serde::Deserializer<'de>>(d: D) -> Result<BTr
         .collect())
 }
 
-/// Settings › Agents › Observability: local ledger indexing, dead-weight reporting thresholds,
-/// and opt-in OpenTelemetry (OTLP/HTTP JSON) trace export.
-/// Always read from user/global settings (`~/.config/openidea/settings.toml`); project-scoped
-/// `.openidea/settings.toml` overrides are ignored so repositories cannot redirect trace export.
+/// 仅使用全局设置中的本地统计配置。
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type)]
 #[serde(default, rename_all = "camelCase")]
 pub struct AgentObservabilitySettings {
@@ -301,11 +298,8 @@ pub struct AgentObservabilitySettings {
     pub enabled: bool,
     /// Minimum attached sessions with 0 invocations before an asset appears in the Dead-Weight Report.
     pub dead_weight_min_sessions: u32,
-    /// Opt-in OTLP/HTTP JSON traces endpoint (e.g. `http://127.0.0.1:4318/v1/traces`); empty = local only.
+    /// 仅用于兼容旧版配置，导出不再访问网络。
     pub otlp_endpoint: String,
-    /// Optional non-secret HTTP headers sent with OTLP trace export requests. Secret-bearing header
-    /// names (`Authorization`, `Cookie`, `*token*`, `*secret*`, `*api-key*`, etc.) are stripped on
-    /// load and refused if passed to `push_otlp_traces`.
     #[serde(deserialize_with = "non_secret_otlp_headers")]
     #[specta(type = BTreeMap<String, String>)]
     pub otlp_headers: BTreeMap<String, String>,
@@ -855,10 +849,8 @@ pub struct ToolDownloadSettings {
     pub configured_registries_only: bool,
     /// The managed Vue Language Server release. Empty selects it from the project's Vue dependency.
     pub vue_language_server_version: String,
-    /// System Settings › Updates: look for newer versions of the language servers and debuggers
-    /// the IDE installed, once a day.
+    /// 兼容旧配置，隐私版忽略自动检查和下载开关。
     pub auto_check_updates: bool,
-    /// Download release archives for installation at the next startup. npm updates stay manual.
     pub auto_download_updates: bool,
 }
 
@@ -868,7 +860,7 @@ impl Default for ToolDownloadSettings {
             github_mirror: String::new(),
             configured_registries_only: false,
             vue_language_server_version: String::new(),
-            auto_check_updates: true,
+            auto_check_updates: false,
             auto_download_updates: false,
         }
     }
@@ -1329,7 +1321,7 @@ impl Default for GeneralSettings {
             project_name: String::new(),
             update_source: "auto".into(),
             update_channel: crate::updates::UpdateChannel::of_version(env!("CARGO_PKG_VERSION")).as_str().into(),
-            auto_check_updates: true,
+            auto_check_updates: false,
             show_whats_new_after_update: true,
             last_run_version: String::new(),
         }

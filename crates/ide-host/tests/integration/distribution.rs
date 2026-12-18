@@ -376,10 +376,8 @@ fn market_entry_ids_cannot_place_the_download_outside_the_downloads_folder() {
     assert!(escaped.is_empty(), "the download was written outside {}: {escaped:?}", downloads.display());
 }
 
-/// First run: nothing cached yet, so listing the marketplace reads its index
-/// instead of showing an empty one; later listings use the index read.
 #[test]
-fn the_first_marketplace_listing_reads_the_index() {
+fn the_first_marketplace_listing_waits_for_manual_refresh() {
     let f = fixture();
     assert!(f.host.market_listing(false).unwrap().is_empty(), "no marketplace configured");
 
@@ -390,7 +388,8 @@ fn the_first_marketplace_listing_reads_the_index() {
     let url = write_index(&market, &key, vec![entry], vec![], false);
     f.host.set_market_url(Some(url.clone()));
 
-    let listed = f.host.market_listing(false).unwrap();
+    assert!(f.host.market_listing(false).unwrap().is_empty());
+    let listed = f.host.market_listing(true).unwrap();
     assert_eq!(listed.iter().map(|p| p.entry.id.as_str()).collect::<Vec<_>>(), ["acme.hello"]);
 
     std::fs::remove_file(&url).unwrap();

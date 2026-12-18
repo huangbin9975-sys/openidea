@@ -21,15 +21,10 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::Duration;
 
 pub const REGISTRY_URL: &str = "https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json";
 const COPILOT_RELEASE_BASE: &str = "https://github.com/github/copilot-cli/releases/download";
 const MAX_REGISTRY_BYTES: u64 = 1024 * 1024;
-/// [`maintain`] refreshes a saved index older than this, so updates show without opening
-/// the registry.
-const REFRESH_AFTER: Duration = Duration::from_secs(24 * 60 * 60);
-
 #[derive(Clone, Debug)]
 pub struct RegistryPaths {
     /// Agent files, `<config>/agents`.
@@ -825,34 +820,17 @@ pub fn remove(paths: &RegistryPaths, id: &str) -> IdeResult<()> {
     Ok(())
 }
 
-/// Once per process, on its own thread: removes installed versions no agent file uses
-/// (left by updates and removals) and refreshes a saved index older than a day.
+/// 启动时仅清理不再引用的版本，注册表由用户手动刷新。
 pub fn maintain(paths: RegistryPaths) {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         let spawned = std::thread::Builder::new().name("agent-registry".into()).spawn(move || {
             prune(&paths);
-            let stale = fs::metadata(&paths.cache_file)
-                .and_then(|m| m.modified())
-                .ok()
-                .and_then(|t| t.elapsed().ok())
-                .is_none_or(|age| age > REFRESH_AFTER);
-            // Only for agents installed from the registry: nobody else needs the index.
-            if stale
-                && has_registry_agents(&paths)
-                && let Err(e) = fetch(&paths, &CancellationToken::new())
-            {
-                tracing::debug!("ACP Registry not refreshed: {e}");
-            }
         });
         if let Err(e) = spawned {
             tracing::warn!("cannot start the ACP Registry maintenance: {e}");
         }
     });
-}
-
-fn has_registry_agents(paths: &RegistryPaths) -> bool {
-    fs::read_dir(&paths.tools_dir).is_ok_and(|mut d| d.next().is_some())
 }
 
 fn prune(paths: &RegistryPaths) {

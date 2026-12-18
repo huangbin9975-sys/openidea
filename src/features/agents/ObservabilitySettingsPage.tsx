@@ -1,19 +1,14 @@
-/**
- * Settings › Agents › Observability: configures local cross-task observability indexing,
- * Dead-Weight Context Report thresholds, and opt-in OpenTelemetry (OTLP/HTTP JSON) trace export.
- */
 import clsx from "clsx";
 import { FormGroup, NumberInput, Row, Section, Toggle } from "@/features/settings/components/Form";
 import { useSetting } from "@/features/settings/components/context";
 import { closeSettings } from "@/features/settings/model/staging";
-import { Button, Input, T } from "@/ui";
+import { Button, T } from "@/ui";
 import { openWorkspaceObservability } from "./observabilityModel";
 import page from "./SettingsPage.module.css";
 
 export function ObservabilitySettingsPage() {
   const [enabled, setEnabled] = useSetting<boolean>("agents.observability.enabled");
   const [minSessions, setMinSessions] = useSetting<number>("agents.observability.deadWeightMinSessions");
-  const [otlpEndpoint, setOtlpEndpoint] = useSetting<string>("agents.observability.otlpEndpoint");
 
   return (
     <div className={clsx(page.page)} data-testid="observability-settings-page">
@@ -41,19 +36,6 @@ export function ObservabilitySettingsPage() {
               min={1}
               max={50}
               onChange={(v) => setMinSessions(Math.max(1, Math.min(50, Math.round(v))))}
-            />
-          </Row>
-        </Section>
-
-        <Section title="OpenTelemetry Export (OTLP/HTTP JSON)">
-          <Row
-            label="OTLP traces endpoint"
-            hint="Optional OTLP/HTTP JSON collector URL (e.g. http://127.0.0.1:4318/v1/traces). Leave blank for local JSON export only."
-          >
-            <Input
-              value={otlpEndpoint ?? ""}
-              placeholder="http://127.0.0.1:4318/v1/traces"
-              onChange={(e) => setOtlpEndpoint(e.target.value)}
             />
           </Row>
         </Section>

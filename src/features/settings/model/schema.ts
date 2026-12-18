@@ -315,7 +315,7 @@ export const DEFAULT_SETTINGS: ValidSettings = {
     githubMirror: "",
     configuredRegistriesOnly: false,
     vueLanguageServerVersion: "",
-    autoCheckUpdates: true,
+    autoCheckUpdates: false,
     autoDownloadUpdates: false,
   },
   mobile: { relayUrls: "https://122.51.164.233" },
@@ -630,8 +630,8 @@ export function validateSettings(raw: Settings | unknown): ValidSettings {
         typeof obj(root.toolDownloads).vueLanguageServerVersion === "string"
           ? String(obj(root.toolDownloads).vueLanguageServerVersion).trim()
           : "",
-      autoCheckUpdates: obj(root.toolDownloads).autoCheckUpdates !== false,
-      autoDownloadUpdates: obj(root.toolDownloads).autoDownloadUpdates === true,
+      autoCheckUpdates: false,
+      autoDownloadUpdates: false,
     },
     mobile: {
       relayUrls:

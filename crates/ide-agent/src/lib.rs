@@ -300,6 +300,14 @@ impl AgentPaths {
 
 pub use ide_ai::SecretStore as EnvSecrets;
 
+// 仅作用于 Agent 子进程，覆盖用户配置中同名的更新开关。
+const CLI_UPDATE_ENV: [(&str, &str); 4] = [
+    ("DISABLE_AUTOUPDATER", "1"),
+    ("OPENCODE_DISABLE_AUTOUPDATE", "1"),
+    ("NO_UPDATE_NOTIFIER", "1"),
+    ("NPM_CONFIG_UPDATE_NOTIFIER", "false"),
+];
+
 /// Starts the ACP server of a provider in a directory, speaking to `client`.
 type Connector = Arc<
     dyn Fn(&provider::ProviderSpec, &Path, Arc<dyn Handler>, Box<dyn Fn(String) + Send + Sync>) -> std::io::Result<Peer>
@@ -1494,7 +1502,9 @@ impl AgentManager {
         let copilot_catalogs = paths.catalogs.copilot_catalogs().clone();
         let connector: Connector = Arc::new(move |spec, cwd, client, on_stderr| match spec.driver {
             provider::Driver::Acp => {
-                Peer::spawn_framed(spec.executable(), &spec.args, cwd, &spec.env, client, on_stderr, Framing::Lines)
+                let mut env = spec.env.clone();
+                env.extend(CLI_UPDATE_ENV.map(|(k, v)| (k.to_owned(), v.to_owned())));
+                Peer::spawn_framed(spec.executable(), &spec.args, cwd, &env, client, on_stderr, Framing::Lines)
             }
             provider::Driver::Codex => native::codex::connect(spec, cwd, client, on_stderr),
             provider::Driver::Claude => native::claude::connect(spec, cwd, client, on_stderr),

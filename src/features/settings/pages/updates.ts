@@ -13,12 +13,6 @@ const IDE_UPDATES: SectionSpec = {
       component: UpdateVersionRow,
     },
     {
-      kind: "toggle",
-      key: "general.autoCheckUpdates",
-      label: "Check for updates automatically",
-      hint: "At startup and every 4 hours while OpenIDEA runs. Each new version is announced once per session.",
-    },
-    {
       kind: "select",
       key: "general.updateChannel",
       label: "Update channel",
@@ -54,38 +48,14 @@ const IDE_UPDATES: SectionSpec = {
   ],
 };
 
-/** The language servers and debuggers the IDE installed (`toolDownloads`, host settings). */
-const LANGUAGE_SERVER_UPDATES: SectionSpec = {
-  title: "Language Servers",
-  options: [
-    {
-      kind: "toggle",
-      key: "toolDownloads.autoCheckUpdates",
-      label: "Check for language server updates",
-      hint: "Once a day, for the language servers and debuggers OpenIDEA installed. Each new version is announced once.",
-      children: [
-        {
-          kind: "toggle",
-          key: "toolDownloads.autoDownloadUpdates",
-          label: "Download updates automatically",
-          hint: "OpenIDEA downloads release archives and installs them at the next startup. Update npm packages manually.",
-        },
-      ],
-    },
-  ],
-};
-
 const IDE_KEYWORDS = ["upgrade", "version", "GitHub", "CNB", "channel", "nightly", "stable"];
-const LANGUAGE_SERVER_KEYWORDS = ["language server", "LSP", "debugger", "download"];
-
-/** System Settings › Updates; without OpenIDEA's own updates (`ide` false) only the language servers' section. */
 export function updatesPage(ide: boolean): PageSpec {
   return {
     id: "general.updates",
     title: "Updates",
     order: 3,
-    keywords: ["update", "automatic", ...(ide ? IDE_KEYWORDS : []), ...LANGUAGE_SERVER_KEYWORDS],
-    sections: ide ? [IDE_UPDATES, LANGUAGE_SERVER_UPDATES] : [LANGUAGE_SERVER_UPDATES],
+    keywords: ide ? IDE_KEYWORDS : ["version"],
+    sections: ide ? [IDE_UPDATES] : [{ options: IDE_UPDATES.options.slice(0, 1) }],
   };
 }
 

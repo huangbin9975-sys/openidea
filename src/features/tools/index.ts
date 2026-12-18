@@ -7,7 +7,6 @@
  * `java.downloadJdk` (arg: `DownloadJdkArgs`).
  */
 import { executeAction, registerActions } from "@/platform/actions";
-import { installToolUpdates } from "./autoUpdate";
 import { installExpiredServerPrompts } from "./expired";
 import { installJdkPrompts, registerJdkActions } from "./jdk";
 import {
@@ -89,7 +88,6 @@ export function activate(): () => void {
     ]),
     publishToolUpdates(),
     syncToolsAcrossWindows(),
-    installToolUpdates(),
     installMissingServerPrompts(),
     installServerReadyExpiry(),
     installServerWarningPrompts(),

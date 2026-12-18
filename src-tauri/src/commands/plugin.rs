@@ -27,8 +27,6 @@ const INITIAL_LOAD_WAIT: Duration = Duration::from_secs(5);
 
 /// `on-startup-finished` fires this long after the installed plugins are loaded.
 const STARTUP_FINISHED_DELAY: Duration = Duration::from_millis(1500);
-/// How often the marketplace index is read again (revocations).
-const MARKET_REFRESH: Duration = Duration::from_secs(24 * 60 * 60);
 /// Longest wait between two [`PluginHost::flush_events`] (a linked plugin's change wakes the
 /// pump earlier); [`PluginHost::tick`] runs every [`TICKS_PER_SUPERVISION`] of them.
 const EVENT_FLUSH: Duration = Duration::from_millis(250);
@@ -235,9 +233,7 @@ pub fn create_host(app: &AppHandle, data_dir: &Path, project_host: &Arc<ide_host
         host.warm_component_cache();
         let wake = host.event_wake();
         drop(host);
-        // Event delivery; supervision (crash reports, idle reclaim, `on-schedule`);
-        // the daily marketplace check (revocations).
-        let mut market_due = std::time::Instant::now() + Duration::from_secs(60);
+        // 仅保留本地事件与插件监督，撤销名单随手动刷新市场同步。
         let mut tick_due = std::time::Instant::now() + EVENT_FLUSH * TICKS_PER_SUPERVISION;
         loop {
             wake.wait(EVENT_FLUSH);
@@ -246,14 +242,6 @@ pub fn create_host(app: &AppHandle, data_dir: &Path, project_host: &Arc<ide_host
             if std::time::Instant::now() >= tick_due {
                 tick_due = std::time::Instant::now() + EVENT_FLUSH * TICKS_PER_SUPERVISION;
                 host.tick();
-            }
-            if std::time::Instant::now() >= market_due {
-                market_due = std::time::Instant::now() + MARKET_REFRESH;
-                if host.market_url().is_some()
-                    && let Err(e) = host.refresh_market()
-                {
-                    tracing::info!("plugin marketplace: {e}");
-                }
             }
         }
     })?;

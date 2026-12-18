@@ -10,10 +10,15 @@ import { validateSettings } from "../model/schema";
 import { validateGeneralExtras, validateAppearanceExtras, validateNotifications } from "../model/behaviorSchema";
 
 describe("appearance & behavior settings", () => {
-  it("defaults automatic update checks to on and respects an explicit opt-out", () => {
-    expect(validateSettings({}).general.autoCheckUpdates).toBe(true);
-    expect(validateSettings({ general: { autoCheckUpdates: false } }).general.autoCheckUpdates).toBe(false);
-    expect(validateSettings({ general: { autoCheckUpdates: "off" } }).general.autoCheckUpdates).toBe(true);
+  it("忽略旧配置中的自动检查和自动下载", () => {
+    for (const value of [undefined, true, false, "off"]) {
+      const settings = validateSettings({
+        general: { autoCheckUpdates: value },
+        toolDownloads: { autoCheckUpdates: value, autoDownloadUpdates: value },
+      });
+      expect(settings.general.autoCheckUpdates).toBe(false);
+      expect(settings.toolDownloads).toMatchObject({ autoCheckUpdates: false, autoDownloadUpdates: false });
+    }
   });
 
   it("notes that Wayland with WebKitGTK 2.54 or newer ignores Smooth scrolling", () => {

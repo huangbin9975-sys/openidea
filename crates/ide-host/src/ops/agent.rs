@@ -3440,13 +3440,10 @@ mod tests {
         .await
         .unwrap();
         assert!(!ws.otlp_configured, "project .openidea/settings.toml must not configure OTLP");
-        let export = agent_observability_export_otel(&host, "w1", None, true).await.unwrap();
+        assert!(agent_observability_export_otel(&host, "w1", None, true).await.is_err());
+        let export = agent_observability_export_otel(&host, "w1", None, false).await.unwrap();
         assert!(!export.pushed_to_otlp);
-        assert!(
-            export.otlp_error.as_deref().is_some_and(|e| e.contains("No OTLP endpoint configured")),
-            "expected no global OTLP endpoint error, got {:?}",
-            export.otlp_error
-        );
+        assert!(serde_json::from_str::<serde_json::Value>(&export.json).is_ok());
 
         // Catalog caching: repeat calls reuse the same Arc; mutations invalidate immediately.
         let project = host.project("w1").unwrap();
@@ -3459,14 +3456,6 @@ mod tests {
         project.invalidate_scans();
         let (cat4, _) = cached_observability_catalog(&host, "w1", &project, false).await;
         assert!(!std::sync::Arc::ptr_eq(&cat3, &cat4), "invalidate_scans should invalidate cache");
-
-        // OTLP partialSuccess parser handles both string and numeric rejectedSpans.
-        assert_eq!(
-            parse_otlp_partial_success(r#"{"partialSuccess":{"rejectedSpans":"3","errorMessage":"too large"}}"#),
-            (3, Some("too large".into()))
-        );
-        assert_eq!(parse_otlp_partial_success(r#"{"partialSuccess":{"rejectedSpans":2}}"#), (2, None));
-        assert_eq!(parse_otlp_partial_success("{}"), (0, None));
     }
 }
 
@@ -3688,7 +3677,6 @@ pub async fn agent_workspace_observability(
     if effective_filter.dead_weight_min_sessions.is_none() {
         effective_filter.dead_weight_min_sessions = Some(obs_settings.dead_weight_min_sessions.max(1));
     }
-    let otlp_configured = !obs_settings.otlp_endpoint.trim().is_empty();
     let now_ms = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs_f64() * 1000.0)
@@ -3734,14 +3722,12 @@ pub async fn agent_workspace_observability(
             agents.ack_observability_revs(&ack_revs);
         }
         let all: Vec<_> = records.into_values().collect();
-        ide_agent::build_workspace_report_from_records(&all, &effective_filter, now_ms, otlp_configured)
+        ide_agent::build_workspace_report_from_records(&all, &effective_filter, now_ms, false)
     })
     .await
 }
 
-/// Exports OpenTelemetry GenAI (`gen_ai.*`) OTLP/JSON traces for one task (or recent workspace tasks,
-/// capped at [`ide_agent::MAX_OTEL_EXPORT_BYTES`]), optionally pushing the payload to the user-scoped
-/// `agents.observability.otlpEndpoint`. Requires a trusted project and ignores project-level OTLP settings.
+/// 仅返回本地 OTLP/JSON，拒绝旧客户端的远程推送请求。
 #[command(trust = trusted)]
 pub async fn agent_observability_export_otel(
     host: &Host,
@@ -3751,8 +3737,9 @@ pub async fn agent_observability_export_otel(
 ) -> IdeResult<OtelExportResult> {
     host.require_trust(window)?;
     let project = host.project(window)?;
-    // Strictly user/global settings so a cloned repo's `.openidea/settings.toml` can never hijack OTLP push.
-    let obs_settings = host.global_settings.effective().agents.observability;
+    if push_otlp {
+        return Err(IdeError::unavailable("Remote OTLP export is disabled"));
+    }
     let agents = project.agents.clone();
     let (catalog, _) = cached_observability_catalog(host, window, &project, false).await;
     let (json, span_count, truncated) = blocking(move || {
@@ -3774,106 +3761,15 @@ pub async fn agent_observability_export_otel(
     })
     .await?;
 
-    let mut pushed_to_otlp = false;
-    let mut otlp_rejected_spans = 0u32;
-    let mut otlp_status = None;
-    let mut otlp_error = None;
-    if push_otlp {
-        let endpoint = obs_settings.otlp_endpoint.trim().to_owned();
-        if endpoint.is_empty() {
-            otlp_error = Some("No OTLP endpoint configured in Settings › Agents › Observability".into());
-        } else {
-            let proxy = ide_core::proxy_settings::proxy();
-            match push_otlp_traces(&endpoint, &obs_settings.otlp_headers, &json, &proxy).await {
-                Ok(outcome) => {
-                    pushed_to_otlp = (200..300).contains(&outcome.status);
-                    otlp_status = Some(outcome.status);
-                    otlp_rejected_spans = outcome.rejected_spans;
-                    if !pushed_to_otlp {
-                        otlp_error = Some(format!("OTLP endpoint returned HTTP {}", outcome.status));
-                    } else if outcome.rejected_spans > 0 {
-                        otlp_error = Some(match outcome.error_message {
-                            Some(msg) if !msg.is_empty() => {
-                                format!("Collector rejected {} span(s): {msg}", outcome.rejected_spans)
-                            }
-                            _ => format!("Collector rejected {} span(s) (partial success)", outcome.rejected_spans),
-                        });
-                    }
-                }
-                Err(err) => {
-                    otlp_error = Some(err);
-                }
-            }
-        }
-    }
-
-    Ok(OtelExportResult { json, span_count, truncated, pushed_to_otlp, otlp_rejected_spans, otlp_status, otlp_error })
-}
-
-struct OtlpPushOutcome {
-    status: u16,
-    rejected_spans: u32,
-    error_message: Option<String>,
-}
-
-/// Parses an OTLP/HTTP JSON `ExportTraceServiceResponse` body for `partialSuccess.rejectedSpans`
-/// (encoded as either JSON integer or protobuf-JSON string) and optional `errorMessage`.
-fn parse_otlp_partial_success(body: &str) -> (u32, Option<String>) {
-    let Ok(val) = serde_json::from_str::<serde_json::Value>(body) else {
-        return (0, None);
-    };
-    let Some(ps) = val.get("partialSuccess").and_then(serde_json::Value::as_object) else {
-        return (0, None);
-    };
-    let rejected = match ps.get("rejectedSpans") {
-        Some(serde_json::Value::Number(n)) => n.as_u64().unwrap_or(0),
-        Some(serde_json::Value::String(s)) => s.trim().parse::<u64>().unwrap_or(0),
-        _ => 0,
-    }
-    .min(u64::from(u32::MAX)) as u32;
-    let msg = ps
-        .get("errorMessage")
-        .and_then(serde_json::Value::as_str)
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned);
-    (rejected, msg)
-}
-
-async fn push_otlp_traces(
-    endpoint: &str,
-    extra_headers: &std::collections::BTreeMap<String, String>,
-    payload: &str,
-    proxy: &ide_core::proxy_settings::ProxySettings,
-) -> Result<OtlpPushOutcome, String> {
-    let client = ide_http::client::build(proxy).map_err(|e| e.message)?;
-    let mut req = client
-        .post(endpoint)
-        .timeout(std::time::Duration::from_secs(15))
-        .header(reqwest::header::CONTENT_TYPE, "application/json")
-        .body(payload.to_owned());
-    for (k, v) in extra_headers {
-        let trimmed = k.trim();
-        if ide_core::settings::is_sensitive_otlp_header(trimmed) {
-            return Err(format!(
-                "Refusing to send sensitive header `{trimmed}` from plaintext settings; use an OTLP collector proxy without embedded credentials"
-            ));
-        }
-        let name = reqwest::header::HeaderName::from_bytes(trimmed.as_bytes())
-            .map_err(|e| format!("Invalid OTLP header name `{trimmed}`: {e}"))?;
-        let val = reqwest::header::HeaderValue::from_str(v.trim())
-            .map_err(|e| format!("Invalid OTLP header value for `{trimmed}`: {e}"))?;
-        req = req.header(name, val);
-    }
-    let resp = req.send().await.map_err(|e| ide_http::client::describe(&e.without_url()))?;
-    let status = resp.status().as_u16();
-    let (rejected_spans, error_message) = if (200..300).contains(&status) {
-        let body = resp.text().await.unwrap_or_default();
-        parse_otlp_partial_success(&body)
-    } else {
-        (0, None)
-    };
-    Ok(OtlpPushOutcome { status, rejected_spans, error_message })
+    Ok(OtelExportResult {
+        json,
+        span_count,
+        truncated,
+        pushed_to_otlp: false,
+        otlp_rejected_spans: 0,
+        otlp_status: None,
+        otlp_error: None,
+    })
 }
 
 ide_command::domain!(

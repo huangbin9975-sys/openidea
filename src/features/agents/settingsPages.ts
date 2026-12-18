@@ -196,7 +196,6 @@ export function activateSettingsPages(): () => void {
         "waterfall",
         "telemetry",
         "otel",
-        "otlp",
         "opentelemetry",
         "dead weight",
         "mcp usage",

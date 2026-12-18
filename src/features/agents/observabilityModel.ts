@@ -30,7 +30,7 @@ export type ObservabilityFacet = "trace" | "mcp" | "skills" | "memory" | "plugin
 export interface ObservabilityBackend {
   sessionReport(taskId: string, scope: ObservabilityScope): Promise<SessionObservabilityReport>;
   workspaceReport(filter: WorkspaceObservabilityFilter): Promise<WorkspaceObservabilityReport>;
-  exportOtel(taskId: string | null, pushOtlp: boolean): Promise<OtelExportResult>;
+  exportOtel(taskId: string | null): Promise<OtelExportResult>;
 }
 
 /** Lightweight Level 0 usage counters computed synchronously from timeline entries (no IPC). */
@@ -1084,9 +1084,9 @@ export const defaultObservabilityBackend: ObservabilityBackend = {
     }
     return deriveLocalWorkspaceReport(filter);
   },
-  async exportOtel(taskId, pushOtlp) {
+  async exportOtel(taskId) {
     if (isTauri()) {
-      return call(commands.agentObservabilityExportOtel(taskId, pushOtlp));
+      return call(commands.agentObservabilityExportOtel(taskId, false));
     }
     const state = useAgents.getState();
     const tasks = taskId ? [state.tasks.get(taskId)].filter((t): t is AgentTask => !!t) : [...state.tasks.values()];

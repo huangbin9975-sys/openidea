@@ -686,8 +686,6 @@ export function LanguageServersPage() {
 
   useEffect(() => {
     void refreshTools();
-    // Asks each install source once per session; the refresh button asks again.
-    if (!useTools.getState().updatesChecked) void checkToolUpdates();
     // Applied paths and servers change what is found and listed.
     return onIdeEvent("settingsChanged", (e) => {
       if (!e.key || /^(tools|languageServers|toolDownloads\.vueLanguageServerVersion)(\.|$)/.test(e.key))

@@ -12,7 +12,6 @@ use ide_tools::{InstallEvent, ToolInfo, ToolUpdate, Tools};
 use parking_lot::Mutex;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 
 /// The installer, reporting the executables chosen in the window's settings.
 fn tools(host: &Host, window: &str) -> IdeResult<Tools> {
@@ -155,8 +154,7 @@ pub async fn tools_updates(host: &Host, window: &str, request: RequestId) -> Ide
     result
 }
 
-/// Downloads the newer version of the tool `name`, without installing it: it is installed the
-/// next time the IDE starts ([`tools_install_downloaded_updates`]), or by the next install.
+/// 仅下载更新，用户手动安装时复用。
 /// `None` when up to date or installed without a release archive. Cancel with `cancel_request(request)`.
 #[command(trust = outside_restricted)]
 pub async fn tools_download_update(
@@ -178,12 +176,7 @@ pub async fn tools_download_update(
     result
 }
 
-/// Whether this process installed the downloaded updates already: they are installed once, at startup.
-static DOWNLOADED_UPDATES_INSTALLED: AtomicBool = AtomicBool::new(false);
-
-/// Installs the updates downloaded ahead, once per start of the IDE (the first window to ask;
-/// later calls install nothing). Returns the updates installed; one that fails is reported
-/// through `on_event` and left out. Cancel with `cancel_request(request)`.
+/// 兼容旧客户端的启动请求，禁止自动安装已下载的包。
 #[command(trust = outside_restricted)]
 pub async fn tools_install_downloaded_updates(
     host: &Host,
@@ -191,31 +184,9 @@ pub async fn tools_install_downloaded_updates(
     request: RequestId,
     on_event: Channel<InstallEvent>,
 ) -> IdeResult<Vec<ToolUpdate>> {
-    let installer = tools(host, window)?;
-    if DOWNLOADED_UPDATES_INSTALLED.swap(true, Ordering::SeqCst) {
-        return Ok(Vec::new());
-    }
-    let pending = blocking_value(move || installer.downloaded_updates()).await?;
-    if pending.is_empty() {
-        return Ok(Vec::new());
-    }
-    install_restarting_servers(host, window, request, move |tools, langs, cancel| {
-        let emit = |e| {
-            let _ = on_event.send(e);
-        };
-        let mut installed = Vec::new();
-        for update in pending {
-            if cancel.is_cancelled() {
-                break;
-            }
-            match tools.install(&update.name, langs, cancel, &emit) {
-                Ok(_) => installed.push(update),
-                Err(e) => emit(InstallEvent::Line { text: format!("{}: {}", update.name, e.message) }),
-            }
-        }
-        Ok(installed)
-    })
-    .await
+    host.require_trust_if_project(window)?;
+    let _ = (request, on_event);
+    Err(IdeError::unavailable("Automatic installation is disabled"))
 }
 
 /// Removes a tool the IDE installed.

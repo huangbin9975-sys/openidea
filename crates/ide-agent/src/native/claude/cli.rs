@@ -113,6 +113,7 @@ impl Cli for Process {
             .current_dir(&l.cwd)
             .envs(ide_core::process::shell_env())
             .envs(l.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+            .envs(crate::CLI_UPDATE_ENV)
             // Started from inside Claude Code (a terminal in it), the CLI would think it is nested.
             .env_remove("CLAUDECODE")
             .stdin(Stdio::piped())

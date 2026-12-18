@@ -208,7 +208,7 @@ export function SessionUsageInspector({
   const handleExportOtel = async () => {
     setExporting(true);
     try {
-      const res = await backend.exportOtel(task.id, false);
+      const res = await backend.exportOtel(task.id);
       await copyText(res.json);
       notifications().notify({
         level: "info",

@@ -719,6 +719,8 @@ describe("LanguageServersPage", () => {
     backend.available = [{ name: "rust-analyzer", current: "1.85.0", latest: "1.86.0" }];
     renderPage();
     const rust = await open(user, "Rust");
+    expect(toolItem("rust-analyzer")).not.toHaveTextContent("Update");
+    await user.click(screen.getByRole("button", { name: "Re-check installed tools" }));
     await waitFor(() => expect(toolItem("rust-analyzer")).toHaveTextContent("Update"));
     await user.click(toolItem("rust-analyzer"));
     const details = screen.getByLabelText("rust-analyzer details");

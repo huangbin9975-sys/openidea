@@ -220,12 +220,16 @@ describe("the ACP Registry in the agent list", () => {
           source: { kind: "registry" as const, version: a.installed!, update: a.update ? a.version : null },
         })),
     );
-    return render(
+    const previousCalls = backend.list.mock.calls.length;
+    const view = render(
       <>
         <AgentRegistryPage backend={backend} commandBackend={commands} onChanged={onChanged} />
         <MessagesHost />
       </>,
     );
+    expect(backend.list).toHaveBeenCalledTimes(previousCalls);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh ACP Registry" }));
+    return view;
   };
   it("shows the built-in Copilot name and icon in its registry row", async () => {
     const backend = new FakeBackend();
@@ -329,7 +333,7 @@ describe("the ACP Registry in the agent list", () => {
     expect(backend.cancelled.filter((r) => r === cancelled)).toHaveLength(1);
   });
 
-  it("follows an install started before the page opened until it ends", async () => {
+  it("手动刷新后获取后台安装结果", async () => {
     const backend = new FakeBackend();
     const onChanged = vi.fn();
     backend.registry = { agents: [{ ...AMP, installing: true }, CLINE], warning: null };
@@ -343,6 +347,7 @@ describe("the ACP Registry in the agent list", () => {
     expect(within(row("Cline")).getByRole("button", { name: "Update" })).toBeDisabled();
 
     backend.registry = { agents: [{ ...AMP, installed: AMP.version }, CLINE], warning: null };
+    fireEvent.click(screen.getByRole("button", { name: "Refresh ACP Registry" }));
     await waitFor(() => expect(within(row("Amp")).getByRole("button", { name: "Remove" })).toBeInTheDocument(), {
       timeout: 4000,
     });
@@ -410,6 +415,7 @@ describe("the ACP Registry in the agent list", () => {
       </>,
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "Refresh ACP Registry" }));
     await waitFor(() => expect(within(row("GitHub Copilot")).getByText("1.0.114 is available")).toBeInTheDocument());
     expect(within(row("GitHub Copilot")).queryByText("1.0.113 is available")).toBeNull();
     expect(within(item("GitHub Copilot")).getByText("Update")).toBeInTheDocument();
@@ -1620,6 +1626,7 @@ describe("the agent list", () => {
         <MessagesHost />
       </>,
     );
+    fireEvent.click(await screen.findByRole("button", { name: "Refresh ACP Registry" }));
     await screen.findByRole("region", { name: regionName });
     return backend;
   };
